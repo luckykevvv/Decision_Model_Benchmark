@@ -60,5 +60,7 @@
   "reference/intent-laya.json": "b1c6dca165c7c070219ed05bc3914662244efa4c8344bdff3d6c7a62f950d458",
   "reference/intent-qwen.json": "26e1c7b2924f0c31c56eb00364d9fcdcce196e0ee2063681229117ee968d2155",
   "release.json": "cbc27ab1a5221240b0a23978926711efbf3183281ca974f6da1a9bb65da5c5d5",
-  "subsets.json": "598bdec4b5c18656c63f7c6b73b78beefa5e5a67e90cf6bb9b1149595aa21dbd"
+  "subsets.json": "598bdec4b5c18656c63f7c6b73b78beefa5e5a67e90cf6bb9b1149595aa21dbd",
+  "transfer/jev.json.gz": "1eb5251af29b3fa793a951c8aba84d947b2149c9f5142c124ddcb0edccbd765a",
+  "transfer/laya.json.gz": "84a354f7feb4d8b4b06d84ec87c1a0495e2bab41cb628b07a9c3a3f700abdd48"
 }

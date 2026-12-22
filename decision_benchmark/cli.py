@@ -9,6 +9,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+from . import __version__
 from .artifacts import RESOURCES, PROFILES, materialize, new_output, read_json, json_bytes, sha
 
 def verify_resources():
@@ -16,7 +17,7 @@ def verify_resources():
     for name, expected in checks.items():
         if sha(RESOURCES/name)!=expected:
             raise ValueError(f'Released artifact checksum mismatch: {name}')
-    return {'release':'0.2.0','files_verified':len(checks),'status':'passed'}
+    return {'release':__version__,'files_verified':len(checks),'status':'passed'}
 
 def numeric_points(value, path=()):
     """Compare deterministic counts/points, independently of bootstrap budget."""
@@ -129,10 +130,14 @@ def displays(args):
 
 def parser():
     p=argparse.ArgumentParser(description='Decision Model Benchmark: prepare, run, score and reproduce.')
-    p.add_argument('--version',action='version',version='0.2.0')
+    p.add_argument('--version',action='version',version=__version__)
     sub=p.add_subparsers(dest='command',required=True)
     sub.add_parser('verify',help='Verify bundled artifact checksums without downloads.')
     sub.add_parser('list',help='List frozen profiles, model coverage and response counts.')
+    transfer=sub.add_parser('transfer',help='Compare threshold reuse and refitting across tasks and shortlists.')
+    transfer.add_argument('--model',choices=('all','laya','jev'),default='all')
+    transfer.add_argument('--output-dir',required=True)
+    transfer.add_argument('--bootstrap-replicates',type=int,default=2000)
     prep=sub.add_parser('prepare',help='Materialize exact frozen inputs; optionally reconstruct source texts.')
     prep.add_argument('--profile',choices=PROFILES,required=True)
     prep.add_argument('--output-dir',required=True)
@@ -182,6 +187,10 @@ def main(argv=None):
             verify_resources()
             print(materialize(args.profile,args.output_dir,with_text=args.with_text,cache_dir=args.cache_dir,offline=args.offline))
         elif args.command=='reproduce':reproduce(args)
+        elif args.command=='transfer':
+            from .transfer import run
+            verify_resources()
+            run(args)
         elif args.command=='score':score_run(args.profile,args.run_dir,args.output_dir,replicates=args.bootstrap_replicates,
                                            joint=args.joint_bootstrap,subset_plan=args.subset_plan)
         elif args.command=='run':run_model(args)

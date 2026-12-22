@@ -1,8 +1,8 @@
 # Decision Model Benchmark
 
-Reproducible evaluation of **candidate coverage, rejection policy transfer and missing-answer sources** in typed decision models.
+Can a rejection threshold fitted on one task be reused on another? Compare the two policies on the **same target examples**: reuse a source threshold or fit a new one with the same number of target labels.
 
-This benchmark evaluates **Laya 0.3.21**, **Jev 1.13.0**, **Qwen2.5-7B-Instruct**, and a fixed-ontology **BM25 scope gate**. Evaluation endpoints use public dataset reference labels.
+The threshold experiments use **Laya 0.3.21** and **Jev 1.13.0**. The original confirmation profiles also include **Qwen2.5-7B-Instruct** and a **BM25 scope gate** as discrete-choice baselines.
 
 ## Install and check
 
@@ -13,15 +13,48 @@ git clone https://github.com/luckykevvv/Decision_Model_Benchmark.git
 cd Decision_Model_Benchmark
 python -m pip install -e .
 decision-benchmark verify
-decision-benchmark list
-decision-benchmark reproduce --profile quick --output-dir runs/quick --bootstrap-replicates 20
+decision-benchmark transfer --output-dir runs/transfer
 ```
 
-`quick` scores the recorded AG News/Jev core slice and checks its point estimates against the release. It is an integration check; published classification intervals use 2,000 bootstrap draws.
+## Compare threshold reuse with local calibration
 
-## Reproduce the completed experiments
+`transfer` writes one set of CSVs per model. Start with `laya-panels.csv` and `jev-panels.csv`. **F** is the fraction rejected when the reference answer is present. **D** is the fraction rejected when it is missing. A positive change means more false rejections for F but more detections for D. The table shows **reuse minus local** in percentage points; CSV rates and differences are fractions.
+
+Each threshold uses 80 calibration texts, each with a covered and a missing list. The rule rejects when the score **exceeds** the threshold. It maximizes detections while allowing up to four false rejections on the 80 covered lists. The 5% limit applies to calibration only.
+
+| Two ordinary candidates plus NONE | Directions | Laya ΔF | Laya ΔD | Jev ΔF | Jev ΔD |
+|---|---:|---:|---:|---:|---:|
+| AG News, DBpedia, Emotion | 6 | +7.52 | +3.93 | +16.78 | −0.87 |
+| Fresh AG News, DBpedia, BANKING77, Yahoo Answers titles | 12 | +7.76 | +2.42 | +1.88 | +2.81 |
+| Fresh panel, transfers into Yahoo only | 3 | +34.33 | +52.11 | +11.33 | +28.61 |
+| Fresh panel, excluding Yahoo in both directions | 6 | +1.53 | +0.60 | +0.16 | +0.01 |
+
+The target matters. For Laya, applying the AG News cutoff to Yahoo raises false rejections from 35 to 349 out of 600. In the reverse direction, detections fall from 537 to 276 out of 600. Excluding Yahoo, the 95% intervals for mean ΔF include zero for both models (Laya −0.88 to +3.59, Jev −0.81 to +1.75).
+
+### Read the outputs
+
+- **`*-panels.csv` and `*-directions.csv`**: use `core / natural / omit_trec` for the original three tasks and `fresh / uniform / all` for the new four. Each direction has equal weight. The fresh panel has 1,577 calibration-pool texts and 2,404 test texts. Its three conditions give 47,772 recorded decisions across both models.
+- **`*-list_control.csv`**: switch between uniformly sampled and BM25-ranked wrong options within a task. Both use the NONE probability. The separate `plain` condition in the panel uses negative maximum probability with no NONE option.
+- **`*-calibration.csv`**: `cal_F` and `cal_D` are counts out of 80. `fixed_ones` counts covered scores equal to one. More than four such scores force the probability threshold to one, so nothing can exceed it. `mean_local_F` and `mean_local_D` average test rates over new class-balanced fits.
+- **`*-context.csv` and `*-context_change.csv`**: a separate follow-up compares 1,000 other Yahoo questions (400 calibration pool, 600 test) with identical options. Adding the question body to the title, without the answer, reduces mean incoming ΔF by 10.72 points for Laya and 6.11 for Jev. `body_minus_title` is the change in the reuse effect across the two inputs.
+
+The default 2,000 bootstrap draws resample whole texts, sharing draws across directions that use the same task. `conditional` intervals hold thresholds fixed; `joint` intervals refit both thresholds. For the fresh samples, `absolute` averages absolute differences across new calibration splits; `noise` compares two disjoint local fits on the same test set. Use `--model jev` or `--model laya` for one model. Use a new output directory for each run.
+
+### What happens when the shortlist grows?
+
+In `*-routing.csv`, compare the `native` rows on 4,198 in-scope CLINC150 queries and 900 out-of-scope queries. Expanding BM25 retrieval from 2 to 10 candidates brings the reference into 258 more lists (3,870 → 4,128). Correct routes fall from 3,350 to 2,083 for Laya and rise from 3,698 to 3,832 for Jev. `common_correct` counts successes on lists already covered at two candidates; `new_correct` counts successes on newly covered lists.
+
+For threshold policies, `reuse` keeps the two-candidate threshold and `local` refits on the same 350 calibration queries at the new size. Compare Laya's reported probabilities (`shipped_r4`), probabilities before rounding (`shipped_f32`) and log odds (`shipped_logodds`). At ten candidates, 39 of 299 covered calibration scores round to one. The local rule then rejects none of the 900 out-of-scope queries, compared with 590 using log odds. Jev supplies reported probabilities only.
+
+The additional [score files](decision_benchmark/resources/transfer/) contain numeric arrays for offline analysis. In each paired condition the two rows are covered and missing scores; `fixed` indexes the calibration pool. The routing arrays start with the 350 calibration queries from the original `intent` profile, followed by 5,098 new test queries.
+
+## Reproduce the original confirmation profiles
+
+`list` shows the frozen v0.2.0 profiles. `quick` checks point estimates on the recorded AG News/Jev slice. Use 2,000 draws for the full classification intervals.
 
 ```bash
+decision-benchmark list
+decision-benchmark reproduce --profile quick --output-dir runs/quick --bootstrap-replicates 20
 decision-benchmark reproduce --profile core --output-dir runs/core --bootstrap-replicates 2000
 decision-benchmark reproduce --profile controlled --output-dir runs/controlled --bootstrap-replicates 2000
 decision-benchmark reproduce --profile intent --output-dir runs/intent
@@ -108,7 +141,7 @@ To add a model, use `systematic.confirmation_runtime.prepare_run` with a new pin
 
 ### Sources
 
-Exact dataset source URLs/revisions/checksums are in `decision_benchmark/resources/release.json`. Dataset references: [AG News/DBpedia](https://proceedings.neurips.cc/paper/2015/hash/250cf8b51c773f3f8dc8b4be867a9a02-Abstract.html), [Emotion](https://aclanthology.org/D18-1404/), [TREC](https://aclanthology.org/C02-1150/), [CLINC150](https://aclanthology.org/D19-1131/).
+The [confirmation manifest](decision_benchmark/resources/release.json) pins the original dataset sources and checksums. Dataset references: [AG News/DBpedia](https://proceedings.neurips.cc/paper/2015/hash/250cf8b51c773f3f8dc8b4be867a9a02-Abstract.html), [Emotion](https://aclanthology.org/D18-1404/), [TREC](https://aclanthology.org/C02-1150/), [CLINC150](https://aclanthology.org/D19-1131/). The fresh panel also uses [BANKING77](https://aclanthology.org/2020.nlp4convai-1.5/) and [Yahoo Answers Topics](https://huggingface.co/datasets/community-datasets/yahoo_answers_topics/tree/6652a1e7c94f7260a0bfd0c9092dd48e2d536ea1).
 
 Model references: [Laya 0.3.21](https://pypi.org/project/laya/0.3.21/), [Jev API](https://docs.typesafe.ai/api), [Qwen2.5](https://arxiv.org/abs/2412.15115v2). Laya and Qwen checkpoints are pinned in their manifests; native model weights are downloaded separately.
 
@@ -123,4 +156,4 @@ python -m unittest discover -s tests -p "test_*.py"
 
 Use [`CITATION.cff`](CITATION.cff) to cite the software. Benchmark code uses the MIT license. Original datasets and model checkpoints retain their source terms; their texts and weights are not bundled here.
 
-The 39 tests pass on Linux and Windows. Full 2,000-draw primary recomputation rescored all 231,864 recorded decisions: 114,388 deterministic numeric checks and 43,156 interval values matched. All three input profiles reconstruct byte-identically. Supplementary source-threshold-refit intervals remain separately released.
+The original v0.2.0 validation rescored all 231,864 recorded decisions at 2,000 draws: 114,388 deterministic numeric checks and 43,156 interval values matched. All three input profiles reconstructed byte-identically.
